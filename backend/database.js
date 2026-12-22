@@ -10,7 +10,6 @@
 //   - É como um banco de dados simples em arquivo, sem precisar de servidor
 // ─────────────────────────────────────────────────────────────────────────────
 
-const { JSONFileSyncAdapter, SyncAdapter } = require('lowdb')
 const { LowSync } = require('lowdb')
 const { JSONFileSync } = require('lowdb/node')
 const path = require('path')
@@ -106,12 +105,13 @@ function remover(id) {
 function resumo() {
   const { demandas } = db.data
   return {
-    total:     demandas.length,
-    cto:       demandas.filter(d => d.tipo === 'CTO').length,
-    splitter:  demandas.filter(d => d.tipo === 'Splitter').length,
-    fusao:     demandas.filter(d => d.tipo === 'Fusão').length,
-    estrutura: demandas.filter(d => d.tipo === 'Estrutura').length,
-    urgentes:  demandas.filter(d => d.urgente).length,
+    total:         demandas.length,
+    rompimento:    demandas.filter(d => d.tipo === 'ROMPIMENTO').length,
+    cto:           demandas.filter(d => d.tipo === 'CTO').length,
+    caixaSemSinal: demandas.filter(d => d.tipo === 'Caixa sem sinal').length,
+    ctoSinalAlto:  demandas.filter(d => d.tipo === 'CTO Sinal alto').length,
+    splitter:      demandas.filter(d => d.tipo === 'Splitter').length,
+    urgentes:      demandas.filter(d => d.urgente).length,
   }
 }
 

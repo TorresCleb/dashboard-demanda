@@ -52,10 +52,11 @@ export function DemandasFilters({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="todos">Todos os tipos</SelectItem>
+          <SelectItem value="ROMPIMENTO">ROMPIMENTO</SelectItem>
           <SelectItem value="CTO">CTO</SelectItem>
+          <SelectItem value="Caixa sem sinal">Caixa sem sinal</SelectItem>
+          <SelectItem value="CTO Sinal alto">CTO Sinal alto</SelectItem>
           <SelectItem value="Splitter">Splitter</SelectItem>
-          <SelectItem value="Fusão">Fusão</SelectItem>
-          <SelectItem value="Estrutura">Estrutura</SelectItem>
         </SelectContent>
       </Select>
     </div>

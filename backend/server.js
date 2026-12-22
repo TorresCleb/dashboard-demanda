@@ -17,10 +17,20 @@ const db = require('./database')
 const { classificar } = require('./classificador-gemini')
 
 
-const GRUPOS_AUTORIZADOS = new Set([
-  '120363406293885960@g.us',  // grupo de teste
-  // '120363xxxxxxxxx@g.us',  // adicione outros grupos aqui quando precisar
-])
+const GRUPOS_AUTORIZADOS = new Set(
+  (process.env.GRUPOS_AUTORIZADOS ?? '')
+    .split(',')
+    .map(g => g.trim())
+    .filter(Boolean)
+)
+
+const CORS_ORIGINS = (process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:3001')
+  .split(',')
+  .map(o => o.trim())
+  .filter(Boolean)
+
+const EVOLUTION_API_KEY = process.env.EVOLUTION_API_KEY?.trim() || ''
+
 const app = express()
 const PORT = process.env.PORT || 3000
 
@@ -35,7 +45,7 @@ const PORT = process.env.PORT || 3000
 //                  Sem isso, req.body seria undefined.
 
 app.use(cors({
-  origin: ['http://localhost:3000', 'http://localhost:3001']
+  origin: CORS_ORIGINS
 }))
 app.use(express.json())
 
@@ -47,15 +57,33 @@ app.use(express.json())
 // toda vez que uma mensagem nova chega no grupo do WhatsApp.
 //
 // O fluxo completo acontece aqui:
-//   1. Recebe o payload do Evolution API
-//   2. Filtra: só processa mensagens de grupos
-//   3. Extrai o nome do técnico e o texto
-//   4. Chama a IA para classificar
-//   5. Salva no banco
+//   1. Valida a chave do webhook (se EVOLUTION_API_KEY estiver definida)
+//   2. Recebe o payload do Evolution API
+//   3. Filtra: só processa mensagens de grupos autorizados
+//   4. Extrai o nome do técnico e o texto
+//   5. Chama a IA para classificar
+//   6. Salva no banco
 // ─────────────────────────────────────────────────────────────────────────────
 
 app.post('/webhook', async (req, res) => {
   try {
+    // Validação opcional da chave enviada pelo Evolution API
+    if (EVOLUTION_API_KEY) {
+      const authHeader = req.get('authorization') || ''
+      const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+      const chaveRecebida = (
+        req.get('apikey') ||
+        req.get('x-api-key') ||
+        bearerToken ||
+        req.body?.apikey ||
+        ''
+      ).trim()
+
+      if (chaveRecebida !== EVOLUTION_API_KEY) {
+        console.warn('[Webhook] Requisição rejeitada: API key inválida ou ausente')
+        return res.status(401).json({ ok: false, erro: 'Não autorizado' })
+      }
+    }
 
     // req.body é o objeto JSON que o Evolution API enviou
     const payload = req.body

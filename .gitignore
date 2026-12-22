@@ -8,6 +8,9 @@ node_modules/
 frontend/.next/
 frontend/out/
 
+# Dados locais (lowdb)
+backend/demandas.json
+
 # Legado (código em backend/)
 files/
 

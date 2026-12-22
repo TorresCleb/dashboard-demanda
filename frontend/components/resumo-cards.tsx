@@ -7,10 +7,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   Network,
   SplitSquareVertical,
-  Flame,
-  Building2,
   AlertTriangle,
   LayoutDashboard,
+  WifiOff,
+  Activity,
+  Unplug,
 } from 'lucide-react'
 
 export function ResumoCards() {
@@ -29,8 +30,8 @@ export function ResumoCards() {
 
   if (isLoading) {
     return (
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        {Array.from({ length: 6 }).map((_, i) => (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+        {Array.from({ length: 7 }).map((_, i) => (
           <Card key={i}>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <Skeleton className="h-4 w-20" />
@@ -53,28 +54,34 @@ export function ResumoCards() {
       className: 'bg-card',
     },
     {
+      title: 'Rompimento',
+      value: resumo?.rompimento ?? 0,
+      icon: Unplug,
+      className: 'bg-destructive/10',
+    },
+    {
       title: 'CTO',
       value: resumo?.cto ?? 0,
       icon: Network,
       className: 'bg-chart-1/10',
     },
     {
+      title: 'Caixa sem sinal',
+      value: resumo?.caixaSemSinal ?? 0,
+      icon: WifiOff,
+      className: 'bg-chart-3/10',
+    },
+    {
+      title: 'CTO Sinal alto',
+      value: resumo?.ctoSinalAlto ?? 0,
+      icon: Activity,
+      className: 'bg-chart-4/10',
+    },
+    {
       title: 'Splitter',
       value: resumo?.splitter ?? 0,
       icon: SplitSquareVertical,
       className: 'bg-chart-2/10',
-    },
-    {
-      title: 'Fusão',
-      value: resumo?.fusao ?? 0,
-      icon: Flame,
-      className: 'bg-chart-3/10',
-    },
-    {
-      title: 'Estrutura',
-      value: resumo?.estrutura ?? 0,
-      icon: Building2,
-      className: 'bg-chart-4/10',
     },
     {
       title: 'Urgentes',
@@ -85,7 +92,7 @@ export function ResumoCards() {
   ]
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
       {cards.map((card) => (
         <Card key={card.title} className={card.className}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">

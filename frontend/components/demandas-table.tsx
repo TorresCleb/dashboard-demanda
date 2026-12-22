@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import { fetchDemandas } from '@/lib/api'
 import {
   Table,
@@ -28,6 +28,7 @@ import {
 import { useDebouncedCallback } from '@/hooks/use-debounce'
 
 export function DemandasTable() {
+  const { mutate: globalMutate } = useSWRConfig()
   const [tipo, setTipo] = useState('todos')
   const [busca, setBusca] = useState('')
   const [debouncedBusca, setDebouncedBusca] = useState('')
@@ -71,6 +72,7 @@ export function DemandasTable() {
 
   const handleDeleted = () => {
     mutate()
+    globalMutate('resumo')
   }
 
   if (error) {

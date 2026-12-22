@@ -15,38 +15,79 @@ function getModel () {
   return genAI.getGenerativeModel({ model: nomeModelo })
 }
 
+const TIPOS_VALIDOS = new Set([
+  'ROMPIMENTO',
+  'CTO',
+  'Caixa sem sinal',
+  'CTO Sinal alto',
+  'Splitter',
+])
+
 const PROMPT_SISTEMA = `
-Você é um classificador de demandas técnicas de redes de fibra óptica.
-Técnicos de campo enviam mensagens informais pelo WhatsApp descrevendo
-solicitações de serviço. Sua função é ler cada mensagem e extrair as
-informações estruturadas abaixo.
+Você é um classificador de demandas técnicas de redes de fibra óptica (FTTH).
+Técnicos de campo enviam mensagens informais pelo WhatsApp (muitas vezes com abreviações e erros de digitação como "kto", "spl", "sinau") descrevendo solicitações de serviço.
 
-Tipos de serviço possíveis:
-- "ROMPIMENTO" → Sempre que verificar essa mensagem, classificar como urgente.
-- "CTO"       → abertura, instalação ou troca de caixa terminal óptica
-- "Splitter"  → inserção, troca ou manutenção de splitter óptico
-- "Fusão"     → emenda, fusão ou reparo de cabo de fibra óptica
-- "Estrutura" → poste, suporte, braço, fixação ou infraestrutura física
-- null        → mensagem que não é uma solicitação técnica (ex: "bom dia")
+Sua função é analisar a mensagem e retornar APENAS um JSON válido.
 
-Responda APENAS com JSON válido, sem markdown, sem explicações, sem texto fora do JSON.
-Formato exato:
+Categorias permitidas para o campo "tipo":
+- "ROMPIMENTO"      → rompimento de cabo óptico, fibra partida, cabo caído ou poste abalroado.
+- "CTO"             → abertura, instalação, troca ou limpeza de caixa terminal óptica (CTO/CDO).
+- "Caixa sem sinal" → CTO/caixa totalmente sem sinal óptico ou apagada.
+- "CTO Sinal alto"  → CTO/caixa com atenuação ou sinal alto (acima de -25dBm).
+- "Splitter"        → inserção, troca ou manutenção de splitter (SPL), caixa cheia ou ampliação de portas (ex: ampliar 1x8 para 1x16 SPL).
+- null              → mensagens que NÃO são solicitações técnicas de rede (ex: "bom dia", "ok", dúvidas administrativas, dados de cliente sem problema de rede).
+
+Regras para "urgente" (boolean):
+- Marque como true se envolver: "ROMPIMENTO", "Caixa sem sinal", queda massiva ou palavras explícitas de urgência ("urgente", "sem acesso", "sem sinal").
+- Nos demais casos, marque como false.
+
+Regras para "resumo":
+- Escreva uma frase técnica curta, clara e padronizada (sem espaços sobrando no início e sem caixa alta excessiva).
+- Preserve códigos de caixa (ex: CTO B-576, CTO AV-452) e links exatos do Google Maps quando enviados na mensagem.
+- NUNCA invente bairros, endereços ou códigos que não foram informados na mensagem original.
+- Se "tipo" for null, retorne "".
+
+Responda APENAS com JSON válido, sem blocos de código markdown (\`\`\`json) e sem texto adicional.
+Formato:
 {
-  "tipo": "CTO" | "Splitter" | "Fusão" | "Estrutura" | null,
+  "tipo": "ROMPIMENTO" | "CTO" | "Caixa sem sinal" | "CTO Sinal alto" | "Splitter" | null,
   "urgente": true | false,
-  "resumo": "uma frase curta descrevendo a demanda"
+  "resumo": "string"
 }
 
 Exemplos:
-Mensagem: "kto cheia no setor norte, precisamos de nova caixa"
-Resposta: {"tipo":"CTO","urgente":false,"resumo":"CTO cheia no setor norte, necessário abertura de nova caixa"}
+Mensagem: "Necessário Abertura de KTO"
+Resposta: {"tipo":"CTO","urgente":false,"resumo":"Abertura de CTO."}
 
-Mensagem: "URGENTE cabo caiu na av brasil altura 512"
-Resposta: {"tipo":"Fusão","urgente":true,"resumo":"Cabo de fibra rompido na Av. Brasil nº 512"}
+Mensagem: "KtO SEM SINAU - CAIXA B 576"
+Resposta: {"tipo":"Caixa sem sinal","urgente":true,"resumo":"CTO B-576 sem sinal óptico."}
 
-Mensagem: "oi tudo bem"
+Mensagem: "Necessário ampliação de Kto 1x8 - CTO: A 542"
+Resposta: {"tipo":"Splitter","urgente":false,"resumo":"Necessário SPL 1x16 na CTO A-542."}
+
+Mensagem: "sinal batendo -28 na cto AV 452 no endereço: https://maps.app.goo.gl/uU7ePNTuyykgs8Yr8"
+Resposta: {"tipo":"CTO Sinal alto","urgente":false,"resumo":"CTO AV-452 com sinal atenuado (-28dBm) - Localização: https://maps.app.goo.gl/uU7ePNTuyykgs8Yr8"}
+
+Mensagem: "contato o cliente jose fernandes"
+Resposta: {"tipo":null,"urgente":false,"resumo":""}
+
+Mensagem: "bom dia"
 Resposta: {"tipo":null,"urgente":false,"resumo":""}
 `.trim()
+
+function normalizarClassificacao (parsed) {
+  const tipo = TIPOS_VALIDOS.has(parsed?.tipo) ? parsed.tipo : null
+  if (!tipo) {
+    return { tipo: null, urgente: false, resumo: '' }
+  }
+
+  const sempreUrgente = tipo === 'ROMPIMENTO' || tipo === 'Caixa sem sinal'
+  return {
+    tipo,
+    urgente: sempreUrgente || Boolean(parsed?.urgente),
+    resumo: typeof parsed?.resumo === 'string' ? parsed.resumo.trim() : ''
+  }
+}
 
 async function classificarComGemini (mensagem) {
   const model = getModel()
@@ -65,31 +106,33 @@ async function classificarComGemini (mensagem) {
     .trim()
 
   const parsed = JSON.parse(textoLimpo)
-
-  return {
-    tipo: parsed.tipo ?? null,
-    urgente: parsed.urgente ?? false,
-    resumo: parsed.resumo ?? ''
-  }
+  return normalizarClassificacao(parsed)
 }
 
 function classificarLocal (mensagem) {
   const txt = mensagem.toLowerCase()
+  const resumo = mensagem.trim()
+  const temUrgencia = /urgente|sem acesso|sem sina[lu]|queda massiva/.test(txt)
 
-  if (/splitter|divisor|1x4|1x8|1x16/.test(txt)) {
-    return { tipo: 'Splitter', urgente: /urgente|sem sinal/.test(txt), resumo: mensagem }
+  if (/rompimento|cabo rompido|fibra rompida|fibra partida|cabo ca[ií]do|poste abalroado/.test(txt)) {
+    return { tipo: 'ROMPIMENTO', urgente: true, resumo }
   }
 
-  if (/fus[aã]o|emenda|cabo rompido|fibra rompida|splice/.test(txt)) {
-    return { tipo: 'Fusão', urgente: /urgente|caiu|cortado/.test(txt), resumo: mensagem }
+  if (/sem sina[lu]|apagada/.test(txt)) {
+    return { tipo: 'Caixa sem sinal', urgente: true, resumo }
   }
 
-  if (/abertura de cto|nova cto|cto cheia|nova caixa|cto-/.test(txt)) {
-    return { tipo: 'CTO', urgente: /urgente|aguardando/.test(txt), resumo: mensagem }
+  const matchDbm = txt.match(/-\s*(2[5-9]|[3-9]\d)(?:[.,]\d+)?\s*(?:dbm)?/)
+  if (/sinal alto|atenua[çc][aã]o|sinal atenuado/.test(txt) || (matchDbm && /sinal|sinau|cto|kto|cdo|caixa|batendo/.test(txt))) {
+    return { tipo: 'CTO Sinal alto', urgente: temUrgencia, resumo }
   }
 
-  if (/poste|estrutura|suporte|bra[çc]o|inclinado|vistoria/.test(txt)) {
-    return { tipo: 'Estrutura', urgente: /urgente/.test(txt), resumo: mensagem }
+  if (/splitter|\bspl\b|divisor|1x4|1x8|1x16|amplia[çc][aã]o|caixa cheia|cto cheia|kto cheia/.test(txt)) {
+    return { tipo: 'Splitter', urgente: temUrgencia, resumo }
+  }
+
+  if (/abertura de [ck]to|nova [ck]to|troca de [ck]to|limpeza de [ck]to|nova caixa|\b[ck]to\b|\bcdo\b/.test(txt)) {
+    return { tipo: 'CTO', urgente: temUrgencia, resumo }
   }
 
   return { tipo: null, urgente: false, resumo: '' }

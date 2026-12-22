@@ -4,13 +4,14 @@ Sistema para classificar e exibir **demandas técnicas de fibra óptica** vindas
 
 | Pasta | Descrição |
 |-------|-----------|
-| `backend/` | API Express — webhook, classificação (IA ou local), CRUD em memória |
+| `backend/` | API Express — webhook, classificação (IA ou local), persistência em JSON (`lowdb`) |
 | `frontend/` | Painel [dashboard-demanda](https://github.com/TorresCleb/dashboard-demanda) (Next.js) |
 
 ## Pré-requisitos
 
-- Node.js 18+
+- Node.js 18+ (recomendado 22+)
 - npm
+- Docker (opcional, para subir Evolution API + PostgreSQL)
 
 ## Instalação
 
@@ -22,6 +23,12 @@ npm run install:all
 
 ## Configuração
 
+**Docker / Evolution API (raiz)** — copie e edite antes de rodar `docker compose up -d`:
+
+```bash
+copy .env.example .env
+```
+
 **Backend** — copie e edite se necessário:
 
 ```bash
@@ -32,8 +39,10 @@ copy backend\.env.example backend\.env
 |----------|-----------|
 | `PORT` | Porta da API (padrão `3000`) |
 | `GEMINI_API_KEY` | Opcional ([Google AI Studio](https://aistudio.google.com/apikey)); vazio = palavras-chave locais |
-| `GEMINI_MODEL` | Opcional; padrão `gemini-2.0-flash` |
-| `EVOLUTION_API_KEY` | Chave do Evolution API (webhook) |
+| `GEMINI_MODEL` | Opcional; padrão `gemini-2.5-flash` |
+| `EVOLUTION_API_KEY` | Chave de validação do webhook (`POST /webhook`). Se definida, exige o header `apikey`, `x-api-key` ou `Authorization: Bearer` |
+| `GRUPOS_AUTORIZADOS` | IDs dos grupos do WhatsApp (`@g.us`) autorizados, separados por vírgula |
+| `CORS_ORIGINS` | Origens permitidas no CORS (padrão `http://localhost:3000,http://localhost:3001`) |
 
 **Frontend** — copie e edite se necessário:
 
@@ -66,24 +75,27 @@ npm run dev:frontend
 ## Fluxo
 
 1. Evolution API envia mensagens para `POST http://localhost:3000/webhook`
-2. O backend classifica e grava demandas (memória — reiniciar zera os dados)
-3. O painel consome `GET /resumo`, `GET /demandas`, `DELETE /demandas/:id`
+2. O backend valida a chave (se `EVOLUTION_API_KEY` estiver definida) e o grupo (`GRUPOS_AUTORIZADOS`)
+3. O classificador (Gemini ou palavras-chave locais) estrutura a demanda e salva em `backend/demandas.json` (`lowdb`)
+4. O painel consome `GET /resumo`, `GET /demandas`, `GET /demandas/:id`, `DELETE /demandas/:id`
 
 ## Estrutura
 
 ```
-demandaIA/
+dashboard-demanda/
 ├── backend/
 │   ├── server.js
 │   ├── database.js
 │   ├── classificador-gemini.js
+│   ├── .env.example
 │   └── package.json
 ├── frontend/
 │   ├── app/
 │   ├── components/
 │   ├── lib/api.ts
+│   ├── .env.example
 │   └── package.json
+├── docker-compose.yaml
+├── .env.example
 └── package.json
 ```
-
-A pasta `files/` é legado; use `backend/` e `frontend/`.
