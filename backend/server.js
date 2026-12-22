@@ -24,10 +24,14 @@ const GRUPOS_AUTORIZADOS = new Set(
     .filter(Boolean)
 )
 
-const CORS_ORIGINS = (process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:3001')
-  .split(',')
-  .map(o => o.trim())
-  .filter(Boolean)
+const normalizarOrigem = (url) => url.trim().replace(/\/+$/, '')
+
+const CORS_ORIGINS = new Set(
+  (process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:3001')
+    .split(',')
+    .map(normalizarOrigem)
+    .filter(Boolean)
+)
 
 const EVOLUTION_API_KEY = process.env.EVOLUTION_API_KEY?.trim() || ''
 
@@ -45,7 +49,13 @@ const PORT = process.env.PORT || 3000
 //                  Sem isso, req.body seria undefined.
 
 app.use(cors({
-  origin: CORS_ORIGINS
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true)
+    if (CORS_ORIGINS.has(normalizarOrigem(origin))) {
+      return callback(null, true)
+    }
+    return callback(null, false)
+  }
 }))
 app.use(express.json())
 

@@ -94,11 +94,13 @@ export function ResumoCards() {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
       {cards.map((card) => (
-        <Card key={card.title} className={card.className}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">{card.title}</CardTitle>
+        <Card key={card.title} className={`${card.className} justify-between`}>
+          <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium leading-snug">
+              {card.title}
+            </CardTitle>
             <card.icon
-              className={`h-4 w-4 ${card.title === 'Urgentes' ? 'text-destructive' : 'text-muted-foreground'}`}
+              className={`h-4 w-4 shrink-0 ${card.title === 'Urgentes' ? 'text-destructive' : 'text-muted-foreground'}`}
             />
           </CardHeader>
           <CardContent>

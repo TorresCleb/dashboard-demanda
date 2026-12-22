@@ -18,6 +18,7 @@ import { DemandaBadge } from './demanda-badge'
 import { DemandaDetailDialog } from './demanda-detail-dialog'
 import { DeleteDemandaDialog } from './delete-demanda-dialog'
 import { DemandasFilters } from './demandas-filters'
+import { LinkifiedText } from './linkified-text'
 import {
   AlertTriangle,
   Eye,

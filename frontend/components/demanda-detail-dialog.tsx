@@ -12,6 +12,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DemandaBadge } from './demanda-badge'
+import { LinkifiedText } from './linkified-text'
 import { AlertTriangle, Calendar, Clock, User } from 'lucide-react'
 
 interface DemandaDetailDialogProps {
@@ -92,7 +93,9 @@ export function DemandaDetailDialog({
               <h4 className="text-sm font-medium text-muted-foreground">
                 Resumo
               </h4>
-              <p className="text-sm">{demanda.resumo}</p>
+              <p className="text-sm">
+                <LinkifiedText text={demanda.resumo} />
+              </p>
             </div>
 
             <div className="space-y-2">
@@ -100,7 +103,9 @@ export function DemandaDetailDialog({
                 Mensagem Original (WhatsApp)
               </h4>
               <div className="rounded-lg bg-muted p-4">
-                <p className="whitespace-pre-wrap text-sm">{demanda.mensagem}</p>
+                <p className="whitespace-pre-wrap text-sm">
+                  <LinkifiedText text={demanda.mensagem} />
+                </p>
               </div>
             </div>
           </div>
