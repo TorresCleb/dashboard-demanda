@@ -151,7 +151,7 @@ app.post('/webhook', async (req, res) => {
 
     // Salva a demanda completa no banco de dados
     // O campo "resumo" vem da IA — é uma frase mais clara que o texto original
-    const demanda = db.inserir({ tecnico, mensagem, tipo, urgente, resumo, timestamp })
+    const demanda = await db.inserir({ tecnico, mensagem, tipo, urgente, resumo, timestamp })
 
     console.log(`[Nova demanda] ${tipo} · ${tecnico} · resumo: ${resumo}`)
 
@@ -159,7 +159,7 @@ app.post('/webhook', async (req, res) => {
     res.status(201).json({ ok: true, demanda })
 
   } catch (erro) {
-    // Se algo deu errado (IA fora do ar, banco cheio, etc.),
+    // Se algo deu errado (IA fora do ar, erro no banco, etc.),
     // loga o erro e responde com 500 (Internal Server Error)
     console.error('[Webhook error]', erro)
     res.status(500).json({ ok: false, erro: erro.message })
@@ -177,11 +177,16 @@ app.post('/webhook', async (req, res) => {
 //   GET /demandas?busca=carlos → filtra por nome ou texto
 // ─────────────────────────────────────────────────────────────────────────────
 
-app.get('/demandas', (req, res) => {
-  // req.query contém os parâmetros depois do "?" na URL
-  const { tipo, busca } = req.query
-  const lista = db.listar({ tipo, busca })
-  res.json(lista)
+app.get('/demandas', async (req, res) => {
+  try {
+    // req.query contém os parâmetros depois do "?" na URL
+    const { tipo, busca } = req.query
+    const lista = await db.listar({ tipo, busca })
+    res.json(lista)
+  } catch (erro) {
+    console.error('[GET /demandas error]', erro)
+    res.status(500).json({ erro: 'Erro ao listar demandas' })
+  }
 })
 
 
@@ -193,11 +198,20 @@ app.get('/demandas', (req, res) => {
 // Ex: GET /demandas/42 → busca a demanda de ID 42
 // ─────────────────────────────────────────────────────────────────────────────
 
-app.get('/demandas/:id', (req, res) => {
-  // req.params.id é uma string, Number() converte para número inteiro
-  const demanda = db.buscarPorId(Number(req.params.id))
-  if (!demanda) return res.status(404).json({ erro: 'Demanda não encontrada' })
-  res.json(demanda)
+app.get('/demandas/:id', async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ erro: 'ID inválido' })
+  }
+
+  try {
+    const demanda = await db.buscarPorId(id)
+    if (!demanda) return res.status(404).json({ erro: 'Demanda não encontrada' })
+    res.json(demanda)
+  } catch (erro) {
+    console.error('[GET /demandas/:id error]', erro)
+    res.status(500).json({ erro: 'Erro ao buscar demanda' })
+  }
 })
 
 
@@ -208,10 +222,20 @@ app.get('/demandas/:id', (req, res) => {
 // Chamada quando o usuário clica no ícone de lixeira no painel.
 // ─────────────────────────────────────────────────────────────────────────────
 
-app.delete('/demandas/:id', (req, res) => {
-  const removida = db.remover(Number(req.params.id))
-  if (!removida) return res.status(404).json({ erro: 'Demanda não encontrada' })
-  res.json({ ok: true })
+app.delete('/demandas/:id', async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ erro: 'ID inválido' })
+  }
+
+  try {
+    const removida = await db.remover(id)
+    if (!removida) return res.status(404).json({ erro: 'Demanda não encontrada' })
+    res.json({ ok: true })
+  } catch (erro) {
+    console.error('[DELETE /demandas/:id error]', erro)
+    res.status(500).json({ erro: 'Erro ao remover demanda' })
+  }
 })
 
 
@@ -219,32 +243,58 @@ app.delete('/demandas/:id', (req, res) => {
 // ROTA 5: GET /resumo
 //
 // Retorna os contadores para os cards de métricas no topo do painel.
-// Ex: { total: 12, cto: 4, splitter: 3, fusao: 2, estrutura: 3, urgentes: 2 }
+// Ex: { total: 12, rompimento: 2, cto: 4, caixaSemSinal: 1, ctoSinalAlto: 2, splitter: 3, urgentes: 3 }
 // ─────────────────────────────────────────────────────────────────────────────
 
-app.get('/resumo', (req, res) => {
-  res.json(db.resumo())
+app.get('/resumo', async (req, res) => {
+  try {
+    const dados = await db.resumo()
+    res.json(dados)
+  } catch (erro) {
+    console.error('[GET /resumo error]', erro)
+    res.status(500).json({ erro: 'Erro ao carregar resumo' })
+  }
 })
 
 
 // ── Inicia o servidor ─────────────────────────────────────────────────────────
 //
-// app.listen() faz o servidor começar a "escutar" requisições na porta definida.
-// O callback (função que vem depois) roda uma vez quando o servidor sobe.
+// Inicializa a conexão e tabela no PostgreSQL antes de começar a escutar.
 
-const server = app.listen(PORT, () => {
-  console.log(`API rodando em http://localhost:${PORT}`)
-  console.log(`Webhook esperando em http://localhost:${PORT}/webhook`)
-})
-
-server.on('error', (err) => {
-  if (err.code === 'EADDRINUSE') {
-    console.error(`\nPorta ${PORT} já está em uso por outro processo.`)
-    console.error('Libere a porta ou use outra: crie backend/.env com PORT=<numero livre>.')
-    console.error(`No PowerShell: netstat -ano | findstr :${PORT}`)
-    console.error('Anote o PID na última coluna e execute: taskkill /PID <PID> /F\n')
-  } else {
-    console.error(err)
+async function iniciar () {
+  try {
+    await db.init()
+  } catch (erro) {
+    console.error('[DB] Falha ao inicializar PostgreSQL:', erro.message)
+    process.exit(1)
   }
-  process.exit(1)
-})
+
+  const server = app.listen(PORT, () => {
+    console.log(`API rodando em http://localhost:${PORT}`)
+    console.log(`Webhook esperando em http://localhost:${PORT}/webhook`)
+  })
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`\nPorta ${PORT} já está em uso por outro processo.`)
+      console.error('Libere a porta ou use outra: crie backend/.env com PORT=<numero livre>.')
+      console.error(`No PowerShell: netstat -ano | findstr :${PORT}`)
+      console.error('Anote o PID na última coluna e execute: taskkill /PID <PID> /F\n')
+    } else {
+      console.error(err)
+    }
+    process.exit(1)
+  })
+
+  const encerrar = async () => {
+    server.close(async () => {
+      await db.close()
+      process.exit(0)
+    })
+  }
+
+  process.on('SIGINT', encerrar)
+  process.on('SIGTERM', encerrar)
+}
+
+iniciar()

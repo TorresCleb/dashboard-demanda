@@ -4,14 +4,14 @@ Sistema para classificar e exibir **demandas técnicas de fibra óptica** vindas
 
 | Pasta | Descrição |
 |-------|-----------|
-| `backend/` | API Express — webhook, classificação (IA ou local), persistência em JSON (`lowdb`) |
+| `backend/` | API Express — webhook, classificação (IA ou local), persistência em PostgreSQL (`pg`) |
 | `frontend/` | Painel [dashboard-demanda](https://github.com/TorresCleb/dashboard-demanda) (Next.js) |
 
 ## Pré-requisitos
 
 - Node.js 18+ (recomendado 22+)
 - npm
-- Docker (opcional, para subir Evolution API + PostgreSQL)
+- PostgreSQL 15+ (ou Docker para subir via `docker compose up -d postgres`)
 
 ## Instalação
 
@@ -23,7 +23,7 @@ npm run install:all
 
 ## Configuração
 
-**Docker / Evolution API (raiz)** — copie e edite antes de rodar `docker compose up -d`:
+**Docker / Evolution API / PostgreSQL (raiz)** — copie e edite antes de rodar `docker compose up -d`:
 
 ```bash
 copy .env.example .env
@@ -38,6 +38,8 @@ copy backend\.env.example backend\.env
 | Variável | Descrição |
 |----------|-----------|
 | `PORT` | Porta da API (padrão `3000`) |
+| `DATABASE_URL` | String de conexão do PostgreSQL (ex: `postgresql://evolution:senha@localhost:5432/evolution`) |
+| `TZ` | Fuso horário opcional para formatar data/hora (padrão `America/Sao_Paulo`) |
 | `GEMINI_API_KEY` | Opcional ([Google AI Studio](https://aistudio.google.com/apikey)); vazio = palavras-chave locais |
 | `GEMINI_MODEL` | Opcional; padrão `gemini-2.5-flash` |
 | `EVOLUTION_API_KEY` | Chave de validação do webhook (`POST /webhook`). Se definida, exige o header `apikey`, `x-api-key` ou `Authorization: Bearer` |
@@ -55,6 +57,12 @@ copy frontend\.env.example frontend\.env.local
 | `NEXT_PUBLIC_API_URL` | URL da API (padrão `http://localhost:3000`) |
 
 ## Executar (desenvolvimento)
+
+Suba o PostgreSQL (e opcionalmente a Evolution API):
+
+```bash
+docker compose up -d
+```
 
 Na raiz, sobe **API + painel** ao mesmo tempo:
 
@@ -76,7 +84,7 @@ npm run dev:frontend
 
 1. Evolution API envia mensagens para `POST http://localhost:3000/webhook`
 2. O backend valida a chave (se `EVOLUTION_API_KEY` estiver definida) e o grupo (`GRUPOS_AUTORIZADOS`)
-3. O classificador (Gemini ou palavras-chave locais) estrutura a demanda e salva em `backend/demandas.json` (`lowdb`)
+3. O classificador (Gemini ou palavras-chave locais) estrutura a demanda e salva na tabela `demandas` no PostgreSQL
 4. O painel consome `GET /resumo`, `GET /demandas`, `GET /demandas/:id`, `DELETE /demandas/:id`
 
 ## Estrutura

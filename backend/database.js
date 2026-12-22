@@ -1,118 +1,193 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// database.js — versão com persistência em arquivo JSON (lowdb)
+// database.js — persistência em PostgreSQL (pg)
 //
-// O lowdb salva todos os dados num arquivo "demandas.json" no disco.
-// Diferente da versão em memória, os dados NÃO somem ao reiniciar o servidor.
-//
-// Como funciona:
-//   - Toda operação (inserir, remover) salva automaticamente no arquivo
-//   - O arquivo é lido uma vez ao iniciar o servidor
-//   - É como um banco de dados simples em arquivo, sem precisar de servidor
+// Usa a variável de ambiente DATABASE_URL para conectar ao PostgreSQL.
+// A tabela "demandas" é criada automaticamente ao iniciar o servidor via init().
 // ─────────────────────────────────────────────────────────────────────────────
 
-const { LowSync } = require('lowdb')
-const { JSONFileSync } = require('lowdb/node')
-const path = require('path')
+const { Pool } = require('pg')
 
-// ── Inicialização do banco ────────────────────────────────────────────────────
-//
-// O arquivo "demandas.json" será criado na pasta do projeto automaticamente.
-// Se já existir (servidor reiniciou), os dados são carregados dele.
-//
-// db.data é o objeto JavaScript que representa o banco inteiro.
-// db.write() salva as alterações no arquivo.
+const TIMEZONE = process.env.TZ || 'America/Sao_Paulo'
 
-const arquivo = path.join(__dirname, 'demandas.json')
-const adapter = new JSONFileSync(arquivo)
-const db      = new LowSync(adapter, { demandas: [], nextId: 1 })
+function criarPool () {
+  const connectionString = process.env.DATABASE_URL?.trim()
+  if (!connectionString) {
+    throw new Error(
+      'DATABASE_URL não definida. Configure backend/.env com a string de conexão do PostgreSQL.'
+    )
+  }
+  return new Pool({ connectionString })
+}
 
-// Lê o arquivo ao iniciar — carrega os dados existentes na memória
-db.read()
+let pool = null
 
-// Garante que a estrutura existe (caso o arquivo esteja vazio ou corrompido)
-db.data.demandas ??= []
-db.data.nextId   ??= 1
+function getPool () {
+  if (!pool) {
+    pool = criarPool()
+  }
+  return pool
+}
 
-console.log(`[DB] Banco carregado — ${db.data.demandas.length} demanda(s) existente(s)`)
-
-
-// ── inserir() ─────────────────────────────────────────────────────────────────
-//
-// Cria uma nova demanda, adiciona no array e salva no arquivo imediatamente.
-// db.write() é o que efetivamente grava no disco.
-
-function inserir({ tecnico, mensagem, tipo, urgente, resumo, timestamp }) {
-  const demanda = {
-    id:      db.data.nextId++,
-    tecnico,
-    mensagem,
-    resumo:  resumo ?? mensagem,
-    tipo,
-    urgente: !!urgente,
-    data:    new Date(timestamp).toLocaleDateString('pt-BR'),
-    hora:    new Date(timestamp).toLocaleTimeString('pt-BR', {
-      hour: '2-digit', minute: '2-digit'
+function formatarDemanda (row) {
+  const dataObj = new Date(row.criado_em)
+  return {
+    id: row.id,
+    tecnico: row.tecnico,
+    mensagem: row.mensagem,
+    resumo: row.resumo,
+    tipo: row.tipo,
+    urgente: Boolean(row.urgente),
+    data: dataObj.toLocaleDateString('pt-BR', { timeZone: TIMEZONE }),
+    hora: dataObj.toLocaleTimeString('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: TIMEZONE,
     }),
   }
-
-  // Adiciona no início do array (mais recente primeiro)
-  db.data.demandas.unshift(demanda)
-
-  // Salva no arquivo — sem isso os dados só ficam na memória
-  db.write()
-
-  return demanda
 }
 
-
-// ── listar() ─────────────────────────────────────────────────────────────────
+// ── init() ────────────────────────────────────────────────────────────────────
 //
-// Retorna demandas com filtros opcionais.
-// Sempre lê do array em memória (já sincronizado com o arquivo).
+// Valida a conexão e garante que a tabela e índices existem.
 
-function listar({ tipo, busca } = {}) {
-  return db.data.demandas.filter(d => {
-    const tipoOk  = !tipo  || d.tipo === tipo
-    const buscaOk = !busca || [d.tecnico, d.mensagem, d.resumo]
-      .join(' ').toLowerCase().includes(busca.toLowerCase())
-    return tipoOk && buscaOk
-  })
+async function init () {
+  const db = getPool()
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS demandas (
+      id         SERIAL PRIMARY KEY,
+      tecnico    TEXT        NOT NULL,
+      mensagem   TEXT        NOT NULL,
+      resumo     TEXT        NOT NULL,
+      tipo       TEXT        NOT NULL,
+      urgente    BOOLEAN     NOT NULL DEFAULT FALSE,
+      criado_em  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `)
+
+  await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_demandas_criado_em ON demandas (criado_em DESC)
+  `)
+  await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_demandas_tipo ON demandas (tipo)
+  `)
+
+  const { rows } = await db.query('SELECT COUNT(*)::int AS total FROM demandas')
+  console.log(`[DB] PostgreSQL conectado — ${rows[0].total} demanda(s) existente(s)`)
 }
 
+// ── inserir() ─────────────────────────────────────────────────────────────────
+
+async function inserir ({ tecnico, mensagem, tipo, urgente, resumo, timestamp }) {
+  const db = getPool()
+  const criadoEm = timestamp ? new Date(timestamp) : new Date()
+
+  const { rows } = await db.query(
+    `
+      INSERT INTO demandas (tecnico, mensagem, resumo, tipo, urgente, criado_em)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING id, tecnico, mensagem, resumo, tipo, urgente, criado_em
+    `,
+    [tecnico, mensagem, resumo ?? mensagem, tipo, Boolean(urgente), criadoEm]
+  )
+
+  return formatarDemanda(rows[0])
+}
+
+// ── listar() ──────────────────────────────────────────────────────────────────
+
+async function listar ({ tipo, busca } = {}) {
+  const db = getPool()
+  const condicoes = []
+  const valores = []
+
+  if (tipo) {
+    valores.push(tipo)
+    condicoes.push(`tipo = $${valores.length}`)
+  }
+
+  if (busca) {
+    valores.push(`%${busca}%`)
+    const idx = valores.length
+    condicoes.push(`(tecnico ILIKE $${idx} OR mensagem ILIKE $${idx} OR resumo ILIKE $${idx})`)
+  }
+
+  const where = condicoes.length > 0 ? `WHERE ${condicoes.join(' AND ')}` : ''
+  const { rows } = await db.query(
+    `
+      SELECT id, tecnico, mensagem, resumo, tipo, urgente, criado_em
+      FROM demandas
+      ${where}
+      ORDER BY criado_em DESC, id DESC
+    `,
+    valores
+  )
+
+  return rows.map(formatarDemanda)
+}
 
 // ── buscarPorId() ─────────────────────────────────────────────────────────────
 
-function buscarPorId(id) {
-  return db.data.demandas.find(d => d.id === id) ?? null
-}
+async function buscarPorId (id) {
+  if (!Number.isInteger(id) || id <= 0) return null
 
+  const db = getPool()
+  const { rows } = await db.query(
+    `
+      SELECT id, tecnico, mensagem, resumo, tipo, urgente, criado_em
+      FROM demandas
+      WHERE id = $1
+    `,
+    [id]
+  )
+
+  return rows[0] ? formatarDemanda(rows[0]) : null
+}
 
 // ── remover() ─────────────────────────────────────────────────────────────────
-//
-// Remove a demanda do array e salva o arquivo atualizado.
 
-function remover(id) {
-  const idx = db.data.demandas.findIndex(d => d.id === id)
-  if (idx === -1) return null
-  const [removida] = db.data.demandas.splice(idx, 1)
-  db.write()  // salva a remoção no arquivo
-  return removida
+async function remover (id) {
+  if (!Number.isInteger(id) || id <= 0) return null
+
+  const db = getPool()
+  const { rows } = await db.query(
+    `
+      DELETE FROM demandas
+      WHERE id = $1
+      RETURNING id, tecnico, mensagem, resumo, tipo, urgente, criado_em
+    `,
+    [id]
+  )
+
+  return rows[0] ? formatarDemanda(rows[0]) : null
 }
 
+// ── resumo() ──────────────────────────────────────────────────────────────────
 
-// ── resumo() ─────────────────────────────────────────────────────────────────
+async function resumo () {
+  const db = getPool()
+  const { rows } = await db.query(`
+    SELECT
+      COUNT(*)::int                                             AS total,
+      COUNT(*) FILTER (WHERE tipo = 'ROMPIMENTO')::int          AS rompimento,
+      COUNT(*) FILTER (WHERE tipo = 'CTO')::int                 AS cto,
+      COUNT(*) FILTER (WHERE tipo = 'Caixa sem sinal')::int     AS "caixaSemSinal",
+      COUNT(*) FILTER (WHERE tipo = 'CTO Sinal alto')::int      AS "ctoSinalAlto",
+      COUNT(*) FILTER (WHERE tipo = 'Splitter')::int            AS splitter,
+      COUNT(*) FILTER (WHERE urgente = TRUE)::int               AS urgentes
+    FROM demandas
+  `)
 
-function resumo() {
-  const { demandas } = db.data
-  return {
-    total:         demandas.length,
-    rompimento:    demandas.filter(d => d.tipo === 'ROMPIMENTO').length,
-    cto:           demandas.filter(d => d.tipo === 'CTO').length,
-    caixaSemSinal: demandas.filter(d => d.tipo === 'Caixa sem sinal').length,
-    ctoSinalAlto:  demandas.filter(d => d.tipo === 'CTO Sinal alto').length,
-    splitter:      demandas.filter(d => d.tipo === 'Splitter').length,
-    urgentes:      demandas.filter(d => d.urgente).length,
+  return rows[0]
+}
+
+// ── close() ───────────────────────────────────────────────────────────────────
+
+async function close () {
+  if (pool) {
+    await pool.end()
+    pool = null
   }
 }
 
-module.exports = { inserir, listar, buscarPorId, remover, resumo }
+module.exports = { init, inserir, listar, buscarPorId, remover, resumo, close }

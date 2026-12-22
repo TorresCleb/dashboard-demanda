@@ -18,6 +18,8 @@ services:
     image: postgres:15
     container_name: evolution_postgres
     restart: always
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-evolution}
       POSTGRES_USER: ${POSTGRES_USER:-evolution}
