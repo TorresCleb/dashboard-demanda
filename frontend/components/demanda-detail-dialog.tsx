@@ -12,13 +12,34 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DemandaBadge } from './demanda-badge'
-import { LinkifiedText } from './linkified-text'
 import { AlertTriangle, Calendar, Clock, User } from 'lucide-react'
 
 interface DemandaDetailDialogProps {
   demandaId: number | null
   open: boolean
   onOpenChange: (open: boolean) => void
+}
+
+const URL_REGEX = /(https?:\/\/[^\s]+)/g
+
+function renderTextoComLinks(texto: string) {
+  const partes = texto.split(URL_REGEX)
+  return partes.map((parte, idx) => {
+    if (/^https?:\/\//.test(parte)) {
+      return (
+        <a
+          key={idx}
+          href={parte}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary underline underline-offset-2 hover:opacity-80 break-all"
+        >
+          {parte}
+        </a>
+      )
+    }
+    return parte
+  })
 }
 
 export function DemandaDetailDialog({
@@ -93,9 +114,7 @@ export function DemandaDetailDialog({
               <h4 className="text-sm font-medium text-muted-foreground">
                 Resumo
               </h4>
-              <p className="text-sm">
-                <LinkifiedText text={demanda.resumo} />
-              </p>
+              <p className="text-sm">{renderTextoComLinks(demanda.resumo)}</p>
             </div>
 
             <div className="space-y-2">
@@ -104,7 +123,7 @@ export function DemandaDetailDialog({
               </h4>
               <div className="rounded-lg bg-muted p-4">
                 <p className="whitespace-pre-wrap text-sm">
-                  <LinkifiedText text={demanda.mensagem} />
+                  {renderTextoComLinks(demanda.mensagem)}
                 </p>
               </div>
             </div>

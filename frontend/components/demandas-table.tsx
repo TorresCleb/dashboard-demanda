@@ -18,7 +18,6 @@ import { DemandaBadge } from './demanda-badge'
 import { DemandaDetailDialog } from './demanda-detail-dialog'
 import { DeleteDemandaDialog } from './delete-demanda-dialog'
 import { DemandasFilters } from './demandas-filters'
-import { LinkifiedText } from './linkified-text'
 import {
   AlertTriangle,
   Eye,
@@ -211,7 +210,21 @@ export function DemandasTable() {
                   </TableCell>
                   <TableCell className="hidden md:table-cell max-w-md">
                     <p className="truncate text-muted-foreground">
-                      {demanda.resumo}
+                      {demanda.resumo.split(/(https?:\/\/[^\s]+)/g).map((parte, idx) =>
+                        /^https?:\/\//.test(parte) ? (
+                          <a
+                            key={idx}
+                            href={parte}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-primary underline underline-offset-2 hover:opacity-80"
+                          >
+                            {parte}
+                          </a>
+                        ) : (
+                          parte
+                        )
+                      )}
                     </p>
                   </TableCell>
                   <TableCell>
