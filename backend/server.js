@@ -124,15 +124,28 @@ app.post('/webhook', async (req, res) => {
     // (para não criar demandas a partir das respostas automáticas do bot)
     if (data?.key?.fromMe) return res.sendStatus(200)
 
-    // Extrai o nome do técnico e o texto da mensagem
-    // O operador "??" significa "se o valor da esquerda for null/undefined,
-    // use o valor da direita como padrão"
-    const tecnico = data.pushName ?? 'Desconhecido'
-    const mensagem = data.message?.conversation
-      ?? data.message?.extendedTextMessage?.text
-      ?? ''
+    // Extrai o texto de mensagens comuns e legendas de mídia (imagem, vídeo, documento)
+    const extrairTextoMensagem = (msg) => {
+      if (!msg) return ''
+      const conteudo = msg.ephemeralMessage?.message
+        ?? msg.viewOnceMessage?.message
+        ?? msg.viewOnceMessageV2?.message
+        ?? msg.viewOnceMessageV2Extension?.message
+        ?? msg
 
-    // Não processa mensagens vazias (fotos, áudios, stickers...)
+      return conteudo.conversation
+        ?? conteudo.extendedTextMessage?.text
+        ?? conteudo.imageMessage?.caption
+        ?? conteudo.videoMessage?.caption
+        ?? conteudo.documentMessage?.caption
+        ?? conteudo.documentWithCaptionMessage?.message?.documentMessage?.caption
+        ?? ''
+    }
+
+    const tecnico = data.pushName ?? 'Desconhecido'
+    const mensagem = extrairTextoMensagem(data.message)
+
+    // Não processa mensagens sem texto/legenda (áudios, stickers, fotos sem legenda...)
     if (!mensagem.trim()) return res.sendStatus(200)
 
 
