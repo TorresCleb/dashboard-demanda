@@ -203,8 +203,8 @@ app.post('/webhook', async (req, res) => {
 app.get('/demandas', async (req, res) => {
   try {
     // req.query contém os parâmetros depois do "?" na URL
-    const { tipo, busca } = req.query
-    const lista = await db.listar({ tipo, busca })
+    const { tipo, busca, status } = req.query
+    const lista = await db.listar({ tipo, busca, status })
     res.json(lista)
   } catch (erro) {
     console.error('[GET /demandas error]', erro)
@@ -234,6 +234,34 @@ app.get('/demandas/:id', async (req, res) => {
   } catch (erro) {
     console.error('[GET /demandas/:id error]', erro)
     res.status(500).json({ erro: 'Erro ao buscar demanda' })
+  }
+})
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ROTA 3.1: PATCH /demandas/:id
+//
+// Marca ou desmarca uma demanda como concluída.
+// Espera corpo JSON: { "concluida": true | false }
+// ─────────────────────────────────────────────────────────────────────────────
+
+app.patch('/demandas/:id', async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ erro: 'ID inválido' })
+  }
+
+  if (typeof req.body?.concluida !== 'boolean') {
+    return res.status(400).json({ erro: 'Campo "concluida" deve ser boolean' })
+  }
+
+  try {
+    const atualizada = await db.atualizarStatus(id, req.body.concluida)
+    if (!atualizada) return res.status(404).json({ erro: 'Demanda não encontrada' })
+    res.json(atualizada)
+  } catch (erro) {
+    console.error('[PATCH /demandas/:id error]', erro)
+    res.status(500).json({ erro: 'Erro ao atualizar status da demanda' })
   }
 })
 

@@ -14,10 +14,12 @@ export async function fetchResumo(): Promise<Resumo> {
 export async function fetchDemandas(params?: {
   tipo?: string
   busca?: string
+  status?: string
 }): Promise<Demanda[]> {
   const searchParams = new URLSearchParams()
   if (params?.tipo) searchParams.set('tipo', params.tipo)
   if (params?.busca) searchParams.set('busca', params.busca)
+  if (params?.status) searchParams.set('status', params.status)
 
   const queryString = searchParams.toString()
   const url = `${API_URL}/demandas${queryString ? `?${queryString}` : ''}`
@@ -36,6 +38,24 @@ export async function fetchDemanda(id: number): Promise<Demanda> {
       throw new Error('Demanda não encontrada')
     }
     throw new Error('Erro ao carregar demanda')
+  }
+  return res.json()
+}
+
+export async function updateDemandaStatus(
+  id: number,
+  concluida: boolean
+): Promise<Demanda> {
+  const res = await fetch(`${API_URL}/demandas/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ concluida }),
+  })
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new Error('Demanda não encontrada')
+    }
+    throw new Error('Erro ao atualizar status da demanda')
   }
   return res.json()
 }

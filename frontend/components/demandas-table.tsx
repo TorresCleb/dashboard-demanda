@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
-import { fetchDemandas } from '@/lib/api'
+import { fetchDemandas, updateDemandaStatus } from '@/lib/api'
 import {
   Table,
   TableBody,
@@ -20,6 +20,8 @@ import { DeleteDemandaDialog } from './delete-demanda-dialog'
 import { DemandasFilters } from './demandas-filters'
 import {
   AlertTriangle,
+  CheckCircle2,
+  Circle,
   Eye,
   Trash2,
   RefreshCw,
@@ -30,12 +32,14 @@ import { useDebouncedCallback } from '@/hooks/use-debounce'
 export function DemandasTable() {
   const { mutate: globalMutate } = useSWRConfig()
   const [tipo, setTipo] = useState('todos')
+  const [status, setStatus] = useState('todos')
   const [busca, setBusca] = useState('')
   const [debouncedBusca, setDebouncedBusca] = useState('')
   const [selectedDemandaId, setSelectedDemandaId] = useState<number | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteDemandaId, setDeleteDemandaId] = useState<number | null>(null)
+  const [togglingId, setTogglingId] = useState<number | null>(null)
 
   const debounceBusca = useDebouncedCallback((value: string) => {
     setDebouncedBusca(value)
@@ -52,10 +56,16 @@ export function DemandasTable() {
     isLoading,
     mutate,
   } = useSWR(
-    ['demandas', tipo === 'todos' ? '' : tipo, debouncedBusca],
+    [
+      'demandas',
+      tipo === 'todos' ? '' : tipo,
+      status === 'todos' ? '' : status,
+      debouncedBusca,
+    ],
     () =>
       fetchDemandas({
         tipo: tipo === 'todos' ? undefined : tipo,
+        status: status === 'todos' ? undefined : status,
         busca: debouncedBusca || undefined,
       })
   )
@@ -70,6 +80,19 @@ export function DemandasTable() {
     setDeleteOpen(true)
   }
 
+  const handleToggleConcluida = async (id: number, concluidaAtual: boolean) => {
+    setTogglingId(id)
+    try {
+      await updateDemandaStatus(id, !concluidaAtual)
+      mutate()
+      globalMutate('resumo')
+    } catch (err) {
+      console.error('Erro ao atualizar status:', err)
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
   const handleDeleted = () => {
     mutate()
     globalMutate('resumo')
@@ -80,8 +103,10 @@ export function DemandasTable() {
       <div className="space-y-4">
         <DemandasFilters
           tipo={tipo}
+          status={status}
           busca={busca}
           onTipoChange={setTipo}
+          onStatusChange={setStatus}
           onBuscaChange={handleBuscaChange}
         />
         <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-6 text-center">
@@ -107,8 +132,10 @@ export function DemandasTable() {
     <div className="space-y-4">
       <DemandasFilters
         tipo={tipo}
+        status={status}
         busca={busca}
         onTipoChange={setTipo}
+        onStatusChange={setStatus}
         onBuscaChange={handleBuscaChange}
       />
 
@@ -122,7 +149,7 @@ export function DemandasTable() {
               <TableHead className="w-28">Tipo</TableHead>
               <TableHead className="hidden sm:table-cell w-24">Data</TableHead>
               <TableHead className="hidden sm:table-cell w-20">Hora</TableHead>
-              <TableHead className="w-24 text-right">Ações</TableHead>
+              <TableHead className="w-32 text-right">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -148,7 +175,7 @@ export function DemandasTable() {
                     <Skeleton className="h-4 w-14" />
                   </TableCell>
                   <TableCell>
-                    <Skeleton className="h-8 w-20 ml-auto" />
+                    <Skeleton className="h-8 w-24 ml-auto" />
                   </TableCell>
                 </TableRow>
               ))}
@@ -159,12 +186,13 @@ export function DemandasTable() {
                   <div className="flex flex-col items-center gap-2 text-muted-foreground">
                     <Inbox className="h-8 w-8" />
                     <p>Nenhuma demanda encontrada</p>
-                    {(tipo !== 'todos' || busca) && (
+                    {(tipo !== 'todos' || status !== 'todos' || busca) && (
                       <Button
                         variant="link"
                         size="sm"
                         onClick={() => {
                           setTipo('todos')
+                          setStatus('todos')
                           setBusca('')
                           setDebouncedBusca('')
                         }}
@@ -182,23 +210,32 @@ export function DemandasTable() {
                 <TableRow
                   key={demanda.id}
                   className={
-                    demanda.urgente
-                      ? 'bg-destructive/5 hover:bg-destructive/10'
-                      : ''
+                    demanda.concluida
+                      ? 'bg-emerald-500/5 opacity-75 hover:bg-emerald-500/10'
+                      : demanda.urgente
+                        ? 'bg-destructive/5 hover:bg-destructive/10'
+                        : ''
                   }
                 >
                   <TableCell className="font-medium">
                     <div className="flex items-center gap-2">
-                      {demanda.urgente && (
+                      {demanda.urgente && !demanda.concluida && (
                         <AlertTriangle className="h-4 w-4 text-destructive" />
+                      )}
+                      {demanda.concluida && (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                       )}
                       #{demanda.id}
                     </div>
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-col">
-                      <span className="font-medium">{demanda.tecnico}</span>
-                      {demanda.urgente && (
+                      <span
+                        className={`font-medium ${demanda.concluida ? 'line-through text-muted-foreground' : ''}`}
+                      >
+                        {demanda.tecnico}
+                      </span>
+                      {demanda.urgente && !demanda.concluida && (
                         <Badge
                           variant="destructive"
                           className="mt-1 w-fit sm:hidden"
@@ -209,7 +246,9 @@ export function DemandasTable() {
                     </div>
                   </TableCell>
                   <TableCell className="hidden md:table-cell max-w-md">
-                    <p className="truncate text-muted-foreground">
+                    <p
+                      className={`truncate text-muted-foreground ${demanda.concluida ? 'line-through' : ''}`}
+                    >
                       {demanda.resumo.split(/(https?:\/\/[^\s]+)/g).map((parte, idx) =>
                         /^https?:\/\//.test(parte) ? (
                           <a
@@ -238,6 +277,35 @@ export function DemandasTable() {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={togglingId === demanda.id}
+                        onClick={() =>
+                          handleToggleConcluida(demanda.id, demanda.concluida)
+                        }
+                        title={
+                          demanda.concluida
+                            ? 'Marcar como pendente'
+                            : 'Marcar como concluída'
+                        }
+                        className={
+                          demanda.concluida
+                            ? 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10'
+                            : 'text-muted-foreground hover:text-emerald-600 hover:bg-emerald-500/10'
+                        }
+                      >
+                        {demanda.concluida ? (
+                          <CheckCircle2 className="h-4 w-4" />
+                        ) : (
+                          <Circle className="h-4 w-4" />
+                        )}
+                        <span className="sr-only">
+                          {demanda.concluida
+                            ? 'Marcar como pendente'
+                            : 'Marcar como concluída'}
+                        </span>
+                      </Button>
                       <Button
                         variant="ghost"
                         size="sm"

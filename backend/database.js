@@ -37,6 +37,7 @@ function formatarDemanda (row) {
     resumo: row.resumo,
     tipo: row.tipo,
     urgente: Boolean(row.urgente),
+    concluida: Boolean(row.concluida),
     data: dataObj.toLocaleDateString('pt-BR', { timeZone: TIMEZONE }),
     hora: dataObj.toLocaleTimeString('pt-BR', {
       hour: '2-digit',
@@ -48,7 +49,7 @@ function formatarDemanda (row) {
 
 // ── init() ────────────────────────────────────────────────────────────────────
 //
-// Valida a conexão e garante que a tabela e índices existem.
+// Valida a conexão e garante que a tabela, colunas e índices existem.
 
 async function init () {
   const db = getPool()
@@ -61,8 +62,15 @@ async function init () {
       resumo     TEXT        NOT NULL,
       tipo       TEXT        NOT NULL,
       urgente    BOOLEAN     NOT NULL DEFAULT FALSE,
+      concluida  BOOLEAN     NOT NULL DEFAULT FALSE,
       criado_em  TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `)
+
+  // Migração idempotente para bancos criados antes da coluna "concluida"
+  await db.query(`
+    ALTER TABLE demandas
+    ADD COLUMN IF NOT EXISTS concluida BOOLEAN NOT NULL DEFAULT FALSE
   `)
 
   await db.query(`
@@ -70,6 +78,9 @@ async function init () {
   `)
   await db.query(`
     CREATE INDEX IF NOT EXISTS idx_demandas_tipo ON demandas (tipo)
+  `)
+  await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_demandas_concluida ON demandas (concluida)
   `)
 
   const { rows } = await db.query('SELECT COUNT(*)::int AS total FROM demandas')
@@ -84,9 +95,9 @@ async function inserir ({ tecnico, mensagem, tipo, urgente, resumo, timestamp })
 
   const { rows } = await db.query(
     `
-      INSERT INTO demandas (tecnico, mensagem, resumo, tipo, urgente, criado_em)
-      VALUES ($1, $2, $3, $4, $5, $6)
-      RETURNING id, tecnico, mensagem, resumo, tipo, urgente, criado_em
+      INSERT INTO demandas (tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em)
+      VALUES ($1, $2, $3, $4, $5, FALSE, $6)
+      RETURNING id, tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em
     `,
     [tecnico, mensagem, resumo ?? mensagem, tipo, Boolean(urgente), criadoEm]
   )
@@ -96,7 +107,7 @@ async function inserir ({ tecnico, mensagem, tipo, urgente, resumo, timestamp })
 
 // ── listar() ──────────────────────────────────────────────────────────────────
 
-async function listar ({ tipo, busca } = {}) {
+async function listar ({ tipo, busca, status } = {}) {
   const db = getPool()
   const condicoes = []
   const valores = []
@@ -104,6 +115,12 @@ async function listar ({ tipo, busca } = {}) {
   if (tipo) {
     valores.push(tipo)
     condicoes.push(`tipo = $${valores.length}`)
+  }
+
+  if (status === 'concluida') {
+    condicoes.push('concluida = TRUE')
+  } else if (status === 'pendente') {
+    condicoes.push('concluida = FALSE')
   }
 
   if (busca) {
@@ -115,7 +132,7 @@ async function listar ({ tipo, busca } = {}) {
   const where = condicoes.length > 0 ? `WHERE ${condicoes.join(' AND ')}` : ''
   const { rows } = await db.query(
     `
-      SELECT id, tecnico, mensagem, resumo, tipo, urgente, criado_em
+      SELECT id, tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em
       FROM demandas
       ${where}
       ORDER BY criado_em DESC, id DESC
@@ -134,11 +151,30 @@ async function buscarPorId (id) {
   const db = getPool()
   const { rows } = await db.query(
     `
-      SELECT id, tecnico, mensagem, resumo, tipo, urgente, criado_em
+      SELECT id, tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em
       FROM demandas
       WHERE id = $1
     `,
     [id]
+  )
+
+  return rows[0] ? formatarDemanda(rows[0]) : null
+}
+
+// ── atualizarStatus() ─────────────────────────────────────────────────────────
+
+async function atualizarStatus (id, concluida) {
+  if (!Number.isInteger(id) || id <= 0) return null
+
+  const db = getPool()
+  const { rows } = await db.query(
+    `
+      UPDATE demandas
+      SET concluida = $2
+      WHERE id = $1
+      RETURNING id, tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em
+    `,
+    [id, Boolean(concluida)]
   )
 
   return rows[0] ? formatarDemanda(rows[0]) : null
@@ -154,7 +190,7 @@ async function remover (id) {
     `
       DELETE FROM demandas
       WHERE id = $1
-      RETURNING id, tecnico, mensagem, resumo, tipo, urgente, criado_em
+      RETURNING id, tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em
     `,
     [id]
   )
@@ -174,7 +210,8 @@ async function resumo () {
       COUNT(*) FILTER (WHERE tipo = 'Caixa sem sinal')::int     AS "caixaSemSinal",
       COUNT(*) FILTER (WHERE tipo = 'CTO Sinal alto')::int      AS "ctoSinalAlto",
       COUNT(*) FILTER (WHERE tipo = 'Splitter')::int            AS splitter,
-      COUNT(*) FILTER (WHERE urgente = TRUE)::int               AS urgentes
+      COUNT(*) FILTER (WHERE urgente = TRUE)::int               AS urgentes,
+      COUNT(*) FILTER (WHERE concluida = TRUE)::int             AS concluidas
     FROM demandas
   `)
 
@@ -190,4 +227,4 @@ async function close () {
   }
 }
 
-module.exports = { init, inserir, listar, buscarPorId, remover, resumo, close }
+module.exports = { init, inserir, listar, buscarPorId, atualizarStatus, remover, resumo, close }

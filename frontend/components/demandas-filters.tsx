@@ -13,15 +13,19 @@ import { Button } from '@/components/ui/button'
 
 interface DemandasFiltersProps {
   tipo: string
+  status: string
   busca: string
   onTipoChange: (tipo: string) => void
+  onStatusChange: (status: string) => void
   onBuscaChange: (busca: string) => void
 }
 
 export function DemandasFilters({
   tipo,
+  status,
   busca,
   onTipoChange,
+  onStatusChange,
   onBuscaChange,
 }: DemandasFiltersProps) {
   return (
@@ -46,6 +50,16 @@ export function DemandasFilters({
           </Button>
         )}
       </div>
+      <Select value={status} onValueChange={onStatusChange}>
+        <SelectTrigger className="w-full sm:w-44">
+          <SelectValue placeholder="Filtrar por status" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="todos">Todos os status</SelectItem>
+          <SelectItem value="pendente">Pendentes</SelectItem>
+          <SelectItem value="concluida">Concluídas</SelectItem>
+        </SelectContent>
+      </Select>
       <Select value={tipo} onValueChange={onTipoChange}>
         <SelectTrigger className="w-full sm:w-48">
           <SelectValue placeholder="Filtrar por tipo" />

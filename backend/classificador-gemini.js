@@ -35,7 +35,13 @@ Categorias permitidas para o campo "tipo":
 - "Caixa sem sinal" → CTO/caixa totalmente sem sinal óptico ou apagada.
 - "CTO Sinal alto"  → CTO/caixa com atenuação ou sinal alto (acima de -25dBm).
 - "Splitter"        → inserção, troca ou manutenção de splitter (SPL), caixa cheia ou ampliação de portas (ex: ampliar 1x8 para 1x16 SPL).
-- null              → mensagens que NÃO são solicitações técnicas de rede (ex: "bom dia", "ok", dúvidas administrativas, dados de cliente sem problema de rede).
+- null              → mensagens que NÃO são solicitações técnicas de rede ou que devem ser ignoradas (ex: "bom dia", "ok", dúvidas administrativas, dados de cliente sem problema de rede, abertura de O.S preventiva / manutenção preventiva / vistoria preventiva, adequação de rede / readequação de rede, espinamento / espinar cabo).
+
+Regras de exclusão (OBRIGATÓRIO):
+- Mesmo que a mensagem cite "CTO", "KTO" ou "caixa", retorne SEMPRE {"tipo":null,"urgente":false,"resumo":""} se o pedido for sobre:
+  - O.S preventiva (ou "preventiva")
+  - Adequação ou readequação de rede
+  - Espinamento (ou "espinar")
 
 Regras para "urgente" (boolean):
 - Marque como true se envolver: "ROMPIMENTO", "Caixa sem sinal", queda massiva ou palavras explícitas de urgência ("urgente", "sem acesso", "sem sinal").
@@ -67,6 +73,15 @@ Resposta: {"tipo":"Splitter","urgente":false,"resumo":"Necessário SPL 1x16 na C
 
 Mensagem: "sinal batendo -28 na cto AV 452 no endereço: https://maps.app.goo.gl/uU7ePNTuyykgs8Yr8"
 Resposta: {"tipo":"CTO Sinal alto","urgente":false,"resumo":"CTO AV-452 com sinal atenuado (-28dBm) - Localização: https://maps.app.goo.gl/uU7ePNTuyykgs8Yr8"}
+
+Mensagem: "abrir OS preventiva na CTO B 210"
+Resposta: {"tipo":null,"urgente":false,"resumo":""}
+
+Mensagem: "solicitar adequação de rede próximo à CTO A 115"
+Resposta: {"tipo":null,"urgente":false,"resumo":""}
+
+Mensagem: "precisa fazer espinamento no vão da CTO C 30"
+Resposta: {"tipo":null,"urgente":false,"resumo":""}
 
 Mensagem: "contato o cliente jose fernandes"
 Resposta: {"tipo":null,"urgente":false,"resumo":""}
@@ -109,10 +124,16 @@ async function classificarComGemini (mensagem) {
   return normalizarClassificacao(parsed)
 }
 
+const RE_IGNORAR = /preventiv[ao]|(?:re)?adequa[çc][aã]o(?:\s+de\s+rede)?|espinamento|espinar/i
+
 function classificarLocal (mensagem) {
   const txt = mensagem.toLowerCase()
   const resumo = mensagem.trim()
   const temUrgencia = /urgente|sem acesso|sem sina[lu]|queda massiva/.test(txt)
+
+  if (RE_IGNORAR.test(txt)) {
+    return { tipo: null, urgente: false, resumo: '' }
+  }
 
   if (/rompimento|cabo rompido|fibra rompida|fibra partida|cabo ca[ií]do|poste abalroado/.test(txt)) {
     return { tipo: 'ROMPIMENTO', urgente: true, resumo }

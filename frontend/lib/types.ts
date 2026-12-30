@@ -6,6 +6,7 @@ export interface Resumo {
   ctoSinalAlto: number
   splitter: number
   urgentes: number
+  concluidas: number
 }
 
 export type TipoDemanda =
@@ -22,6 +23,7 @@ export interface Demanda {
   resumo: string
   tipo: TipoDemanda
   urgente: boolean
+  concluida: boolean
   data: string
   hora: string
 }
