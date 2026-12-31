@@ -230,6 +230,14 @@ export function DemandasTable() {
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-col">
+                      {demanda.grupo && (
+                        <span
+                          className="text-xs font-medium text-muted-foreground truncate max-w-[200px]"
+                          title={demanda.grupo}
+                        >
+                          {demanda.grupo}
+                        </span>
+                      )}
                       <span
                         className={`font-medium ${demanda.concluida ? 'line-through text-muted-foreground' : ''}`}
                       >

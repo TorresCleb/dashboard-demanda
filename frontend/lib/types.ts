@@ -19,6 +19,7 @@ export type TipoDemanda =
 export interface Demanda {
   id: number
   tecnico: string
+  grupo?: string | null
   mensagem: string
   resumo: string
   tipo: TipoDemanda

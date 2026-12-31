@@ -33,6 +33,7 @@ function formatarDemanda (row) {
   return {
     id: row.id,
     tecnico: row.tecnico,
+    grupo: row.grupo ?? null,
     mensagem: row.mensagem,
     resumo: row.resumo,
     tipo: row.tipo,
@@ -58,6 +59,7 @@ async function init () {
     CREATE TABLE IF NOT EXISTS demandas (
       id         SERIAL PRIMARY KEY,
       tecnico    TEXT        NOT NULL,
+      grupo      TEXT,
       mensagem   TEXT        NOT NULL,
       resumo     TEXT        NOT NULL,
       tipo       TEXT        NOT NULL,
@@ -67,10 +69,14 @@ async function init () {
     )
   `)
 
-  // Migração idempotente para bancos criados antes da coluna "concluida"
+  // Migrações idempotentes para bancos criados antes das novas colunas
   await db.query(`
     ALTER TABLE demandas
     ADD COLUMN IF NOT EXISTS concluida BOOLEAN NOT NULL DEFAULT FALSE
+  `)
+  await db.query(`
+    ALTER TABLE demandas
+    ADD COLUMN IF NOT EXISTS grupo TEXT
   `)
 
   await db.query(`
@@ -89,17 +95,17 @@ async function init () {
 
 // ── inserir() ─────────────────────────────────────────────────────────────────
 
-async function inserir ({ tecnico, mensagem, tipo, urgente, resumo, timestamp }) {
+async function inserir ({ tecnico, grupo = null, mensagem, tipo, urgente, resumo, timestamp }) {
   const db = getPool()
   const criadoEm = timestamp ? new Date(timestamp) : new Date()
 
   const { rows } = await db.query(
     `
-      INSERT INTO demandas (tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em)
-      VALUES ($1, $2, $3, $4, $5, FALSE, $6)
-      RETURNING id, tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em
+      INSERT INTO demandas (tecnico, grupo, mensagem, resumo, tipo, urgente, concluida, criado_em)
+      VALUES ($1, $2, $3, $4, $5, $6, FALSE, $7)
+      RETURNING id, tecnico, grupo, mensagem, resumo, tipo, urgente, concluida, criado_em
     `,
-    [tecnico, mensagem, resumo ?? mensagem, tipo, Boolean(urgente), criadoEm]
+    [tecnico, grupo, mensagem, resumo ?? mensagem, tipo, Boolean(urgente), criadoEm]
   )
 
   return formatarDemanda(rows[0])
@@ -126,13 +132,13 @@ async function listar ({ tipo, busca, status } = {}) {
   if (busca) {
     valores.push(`%${busca}%`)
     const idx = valores.length
-    condicoes.push(`(tecnico ILIKE $${idx} OR mensagem ILIKE $${idx} OR resumo ILIKE $${idx})`)
+    condicoes.push(`(tecnico ILIKE $${idx} OR COALESCE(grupo, '') ILIKE $${idx} OR mensagem ILIKE $${idx} OR resumo ILIKE $${idx})`)
   }
 
   const where = condicoes.length > 0 ? `WHERE ${condicoes.join(' AND ')}` : ''
   const { rows } = await db.query(
     `
-      SELECT id, tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em
+      SELECT id, tecnico, grupo, mensagem, resumo, tipo, urgente, concluida, criado_em
       FROM demandas
       ${where}
       ORDER BY criado_em DESC, id DESC
@@ -151,7 +157,7 @@ async function buscarPorId (id) {
   const db = getPool()
   const { rows } = await db.query(
     `
-      SELECT id, tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em
+      SELECT id, tecnico, grupo, mensagem, resumo, tipo, urgente, concluida, criado_em
       FROM demandas
       WHERE id = $1
     `,
@@ -172,7 +178,7 @@ async function atualizarStatus (id, concluida) {
       UPDATE demandas
       SET concluida = $2
       WHERE id = $1
-      RETURNING id, tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em
+      RETURNING id, tecnico, grupo, mensagem, resumo, tipo, urgente, concluida, criado_em
     `,
     [id, Boolean(concluida)]
   )
@@ -190,7 +196,7 @@ async function remover (id) {
     `
       DELETE FROM demandas
       WHERE id = $1
-      RETURNING id, tecnico, mensagem, resumo, tipo, urgente, concluida, criado_em
+      RETURNING id, tecnico, grupo, mensagem, resumo, tipo, urgente, concluida, criado_em
     `,
     [id]
   )

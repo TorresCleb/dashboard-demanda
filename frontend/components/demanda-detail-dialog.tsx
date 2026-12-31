@@ -12,7 +12,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DemandaBadge } from './demanda-badge'
-import { AlertTriangle, Calendar, Clock, User } from 'lucide-react'
+import { AlertTriangle, Calendar, Clock, User, Users } from 'lucide-react'
 
 interface DemandaDetailDialogProps {
   demandaId: number | null
@@ -93,6 +93,14 @@ export function DemandaDetailDialog({
         {demanda && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center gap-4">
+              {demanda.grupo && (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Users className="h-4 w-4" />
+                  <span className="font-medium text-foreground">
+                    {demanda.grupo}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <User className="h-4 w-4" />
                 <span className="font-medium text-foreground">

@@ -24,6 +24,21 @@ const GRUPOS_AUTORIZADOS = new Set(
     .filter(Boolean)
 )
 
+const GRUPOS_NOMES = new Map(
+  (process.env.GRUPOS_NOMES ?? '')
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean)
+    .map(item => {
+      const idx = item.indexOf(':')
+      if (idx === -1) return null
+      const id = item.slice(0, idx).trim()
+      const nome = item.slice(idx + 1).trim()
+      return id && nome ? [id, nome] : null
+    })
+    .filter(Boolean)
+)
+
 const normalizarOrigem = (url) => url.trim().replace(/\/+$/, '')
 
 const CORS_ORIGINS = new Set(
@@ -172,11 +187,14 @@ app.post('/webhook', async (req, res) => {
       ? new Date(data.messageTimestamp * 1000).toISOString()
       : new Date().toISOString()
 
+    // Resolve o nome amigável do grupo (ou usa o próprio remoteJid como fallback)
+    const grupo = GRUPOS_NOMES.get(remoteJid) || remoteJid
+
     // Salva a demanda completa no banco de dados
     // O campo "resumo" vem da IA — é uma frase mais clara que o texto original
-    const demanda = await db.inserir({ tecnico, mensagem, tipo, urgente, resumo, timestamp })
+    const demanda = await db.inserir({ tecnico, grupo, mensagem, tipo, urgente, resumo, timestamp })
 
-    console.log(`[Nova demanda] ${tipo} · ${tecnico} · resumo: ${resumo}`)
+    console.log(`[Nova demanda] ${tipo} · ${grupo} · ${tecnico} · resumo: ${resumo}`)
 
     // Responde com status 201 (Created) e os dados da demanda criada
     res.status(201).json({ ok: true, demanda })
